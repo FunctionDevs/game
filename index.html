@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Planet Sorting Game</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&amp;family=Exo+2:wght@300;400;600&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+    }
+    
+    .planet-card {
+      cursor: grab;
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      user-select: none;
+    }
+    
+    .planet-card:active {
+      cursor: grabbing;
+    }
+    
+    .planet-card.dragging {
+      opacity: 0.5;
+      transform: scale(1.05) rotate(2deg);
+    }
+    
+    .drop-zone {
+      transition: all 0.3s ease;
+      min-height: 100px;
+    }
+    
+    .drop-zone.drag-over {
+      background: rgba(139, 92, 246, 0.3);
+      border-color: #a78bfa;
+      transform: scale(1.02);
+    }
+    
+    .drop-zone.has-planet {
+      background: rgba(34, 197, 94, 0.1);
+    }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-8px); }
+    }
+    
+    @keyframes twinkle {
+      0%, 100% { opacity: 0.3; }
+      50% { opacity: 1; }
+    }
+    
+    @keyframes pulse-glow {
+      0%, 100% { box-shadow: 0 0 20px rgba(139, 92, 246, 0.3); }
+      50% { box-shadow: 0 0 40px rgba(139, 92, 246, 0.6); }
+    }
+    
+    .floating {
+      animation: float 3s ease-in-out infinite;
+    }
+    
+    .star {
+      position: absolute;
+      width: 2px;
+      height: 2px;
+      background: white;
+      border-radius: 50%;
+      animation: twinkle 2s ease-in-out infinite;
+    }
+    
+    .correct-animation {
+      animation: pulse-glow 0.5s ease-in-out 3;
+    }
+    
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-5px); }
+      75% { transform: translateX(5px); }
+    }
+    
+    .shake {
+      animation: shake 0.3s ease-in-out 2;
+    }
+    
+    @keyframes celebrate {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.1); }
+      100% { transform: scale(1); }
+    }
+    
+    .celebrate {
+      animation: celebrate 0.5s ease-in-out;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full m-0 overflow-auto">
+  <div id="app-container" class="min-h-full w-full relative overflow-hidden" style="background: linear-gradient(135deg, #0f0c29 0%, #302b63 50%, #24243e 100%);"><!-- Stars Background -->
+   <div id="stars-container" class="absolute inset-0 pointer-events-none"></div><!-- Main Content -->
+   <div class="relative z-10 p-4 md:p-8 min-h-full flex flex-col"><!-- Header -->
+    <header class="text-center mb-6">
+     <h1 id="game-title" class="text-3xl md:text-5xl font-black mb-2 bg-gradient-to-r from-purple-400 via-pink-400 to-orange-400 bg-clip-text text-transparent" style="font-family: 'Orbitron', sans-serif;">Planet Sorting</h1>
+     <div id="theme-display" class="text-lg md:text-2xl font-semibold text-purple-300" style="font-family: 'Exo 2', sans-serif;">
+      Loading challenge...
+     </div>
+    </header><!-- Score & Controls -->
+    <div class="flex flex-wrap justify-center items-center gap-4 mb-6">
+     <div class="bg-purple-900/50 backdrop-blur-sm rounded-xl px-4 py-2 border border-purple-500/30"><span class="text-purple-300 text-sm" style="font-family: 'Exo 2', sans-serif;">Score:</span> <span id="score" class="text-2xl font-bold text-yellow-400 ml-2" style="font-family: 'Orbitron', sans-serif;">0</span>
+     </div>
+     <div class="bg-purple-900/50 backdrop-blur-sm rounded-xl px-4 py-2 border border-purple-500/30"><span class="text-purple-300 text-sm" style="font-family: 'Exo 2', sans-serif;">Streak:</span> <span id="streak" class="text-2xl font-bold text-green-400 ml-2" style="font-family: 'Orbitron', sans-serif;">0</span>
+     </div><button id="new-game-btn" class="bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold py-2 px-6 rounded-xl transition-all transform hover:scale-105 shadow-lg" style="font-family: 'Exo 2', sans-serif;"> New Challenge </button>
+    </div><!-- Feedback Message -->
+    <div id="feedback" class="text-center mb-4 h-8"><span id="feedback-text" class="text-xl font-bold" style="font-family: 'Exo 2', sans-serif;"></span>
+    </div><!-- Drop Zones -->
+    <div class="mb-8">
+     <div class="text-center text-purple-300 text-sm mb-3" style="font-family: 'Exo 2', sans-serif;">
+      👇 Drop planets here in order 👇
+     </div>
+     <div id="drop-zones" class="flex flex-wrap justify-center gap-3 md:gap-4"><!-- Drop zones will be generated here -->
+     </div>
+    </div><!-- Planet Pool -->
+    <div class="mt-auto">
+     <div class="text-center text-purple-300 text-sm mb-3" style="font-family: 'Exo 2', sans-serif;">
+      🪐 Drag planets from here 🪐
+     </div>
+     <div id="planet-pool" class="flex flex-wrap justify-center gap-3 md:gap-4 p-4 bg-purple-900/30 backdrop-blur-sm rounded-2xl border border-purple-500/20 min-h-[120px]"><!-- Planets will be generated here -->
+     </div>
+    </div><!-- Check Button -->
+    <div class="text-center mt-6"><button id="check-btn" class="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-bold py-3 px-10 rounded-xl transition-all transform hover:scale-105 shadow-lg text-lg disabled:opacity-50 disabled:cursor-not-allowed" style="font-family: 'Exo 2', sans-serif;"> Check Order ✓ </button>
+    </div>
+   </div>
+  </div>
+  <script>
+    // Planet data with various properties
+    const planets = [
+      { name: 'Mercury', size: 1, distance: 1, temp: 167, moons: 0, color: '#B5B5B5', emoji: '⚫' },
+      { name: 'Venus', size: 2, distance: 2, temp: 464, moons: 0, color: '#E6C87A', emoji: '🟡' },
+      { name: 'Earth', size: 3, distance: 3, temp: 15, moons: 1, color: '#6B93D6', emoji: '🌍' },
+      { name: 'Mars', size: 1.5, distance: 4, temp: -65, moons: 2, color: '#C1440E', emoji: '🔴' },
+      { name: 'Jupiter', size: 11, distance: 5, temp: -110, moons: 95, color: '#D8CA9D', emoji: '🟠' },
+      { name: 'Saturn', size: 9, distance: 6, temp: -140, moons: 146, color: '#F4D59E', emoji: '🪐' },
+      { name: 'Uranus', size: 4, distance: 7, temp: -195, moons: 28, color: '#D1E7E7', emoji: '🔵' },
+      { name: 'Neptune', size: 3.9, distance: 8, temp: -200, moons: 16, color: '#5B5DDF', emoji: '💙' }
+    ];
+
+    // Sorting themes
+    const themes = [
+      { 
+        name: 'Largest to Smallest', 
+        description: 'Sort by size (biggest first)',
+        key: 'size', 
+        reverse: true,
+        icon: '📏'
+      },
+      { 
+        name: 'Smallest to Largest', 
+        description: 'Sort by size (smallest first)',
+        key: 'size', 
+        reverse: false,
+        icon: '🔬'
+      },
+      { 
+        name: 'Hottest to Coldest', 
+        description: 'Sort by temperature (hottest first)',
+        key: 'temp', 
+        reverse: true,
+        icon: '🔥'
+      },
+      { 
+        name: 'Coldest to Hottest', 
+        description: 'Sort by temperature (coldest first)',
+        key: 'temp', 
+        reverse: false,
+        icon: '❄️'
+      },
+      { 
+        name: 'Closest to Farthest from Sun', 
+        description: 'Sort by distance (closest first)',
+        key: 'distance', 
+        reverse: false,
+        icon: '☀️'
+      },
+      { 
+        name: 'Farthest to Closest from Sun', 
+        description: 'Sort by distance (farthest first)',
+        key: 'distance', 
+        reverse: true,
+        icon: '🌌'
+      },
+      { 
+        name: 'Most to Fewest Moons', 
+        description: 'Sort by number of moons (most first)',
+        key: 'moons', 
+        reverse: true,
+        icon: '🌙'
+      },
+      { 
+        name: 'Fewest to Most Moons', 
+        description: 'Sort by number of moons (fewest first)',
+        key: 'moons', 
+        reverse: false,
+        icon: '🌑'
+      }
+    ];
+
+    // Game state
+    let currentTheme = null;
+    let score = 0;
+    let streak = 0;
+    let draggedPlanet = null;
+    let placedPlanets = {};
+
+    // Default config
+    const defaultConfig = {
+      game_title: 'Planet Sorting',
+      success_message: '🎉 Perfect! You got it right!',
+      try_again_message: '❌ Not quite! Try again!',
+      background_color: '#0f0c29',
+      surface_color: '#302b63',
+      text_color: '#e9d5ff',
+      primary_color: '#a855f7',
+      secondary_color: '#ec4899'
+    };
+
+    let config = { ...defaultConfig };
+
+    // Create stars
+    function createStars() {
+      const container = document.getElementById('stars-container');
+      container.innerHTML = '';
+      for (let i = 0; i < 100; i++) {
+        const star = document.createElement('div');
+        star.className = 'star';
+        star.style.left = Math.random() * 100 + '%';
+        star.style.top = Math.random() * 100 + '%';
+        star.style.animationDelay = Math.random() * 2 + 's';
+        container.appendChild(star);
+      }
+    }
+
+    // Shuffle array
+    function shuffle(array) {
+      const newArr = [...array];
+      for (let i = newArr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [newArr[i], newArr[j]] = [newArr[j], newArr[i]];
+      }
+      return newArr;
+    }
+
+    // Get correct order for current theme
+    function getCorrectOrder() {
+      const sorted = [...planets].sort((a, b) => {
+        if (currentTheme.reverse) {
+          return b[currentTheme.key] - a[currentTheme.key];
+        }
+        return a[currentTheme.key] - b[currentTheme.key];
+      });
+      return sorted.map(p => p.name);
+    }
+
+    // Create planet card
+    function createPlanetCard(planet) {
+      const card = document.createElement('div');
+      card.className = 'planet-card bg-gradient-to-br from-purple-800/80 to-indigo-900/80 backdrop-blur-sm rounded-xl p-3 border border-purple-500/30 shadow-lg floating';
+      card.draggable = true;
+      card.dataset.planet = planet.name;
+      card.style.animationDelay = Math.random() * 2 + 's';
+      
+      card.innerHTML = `
+        <div class="text-center">
+          <div class="text-4xl mb-1">${planet.emoji}</div>
+          <div class="w-12 h-12 mx-auto rounded-full mb-2 shadow-inner" style="background: radial-gradient(circle at 30% 30%, ${planet.color}, ${adjustColor(planet.color, -40)});"></div>
+          <div class="text-white font-bold text-sm" style="font-family: 'Exo 2', sans-serif;">${planet.name}</div>
+        </div>
+      `;
+      
+      // Drag events
+      card.addEventListener('dragstart', handleDragStart);
+      card.addEventListener('dragend', handleDragEnd);
+      
+      // Touch events
+      card.addEventListener('touchstart', handleTouchStart, { passive: false });
+      card.addEventListener('touchmove', handleTouchMove, { passive: false });
+      card.addEventListener('touchend', handleTouchEnd);
+      
+      return card;
+    }
+
+    // Adjust color brightness
+    function adjustColor(color, amount) {
+      const hex = color.replace('#', '');
+      const num = parseInt(hex, 16);
+      const r = Math.min(255, Math.max(0, (num >> 16) + amount));
+      const g = Math.min(255, Math.max(0, ((num >> 8) & 0x00FF) + amount));
+      const b = Math.min(255, Math.max(0, (num & 0x0000FF) + amount));
+      return `#${(1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1)}`;
+    }
+
+    // Create drop zone
+    function createDropZone(index) {
+      const zone = document.createElement('div');
+      zone.className = 'drop-zone bg-purple-900/40 backdrop-blur-sm rounded-xl border-2 border-dashed border-purple-500/50 flex items-center justify-center w-24 md:w-28';
+      zone.dataset.index = index;
+      zone.innerHTML = `
+        <span class="text-purple-400/60 text-3xl font-bold" style="font-family: 'Orbitron', sans-serif;">${index + 1}</span>
+      `;
+      
+      zone.addEventListener('dragover', handleDragOver);
+      zone.addEventListener('dragleave', handleDragLeave);
+      zone.addEventListener('drop', handleDrop);
+      
+      return zone;
+    }
+
+    // Drag handlers
+    function handleDragStart(e) {
+      draggedPlanet = e.target.closest('.planet-card');
+      draggedPlanet.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', draggedPlanet.dataset.planet);
+    }
+
+    function handleDragEnd(e) {
+      if (draggedPlanet) {
+        draggedPlanet.classList.remove('dragging');
+        draggedPlanet = null;
+      }
+      document.querySelectorAll('.drop-zone').forEach(zone => {
+        zone.classList.remove('drag-over');
+      });
+    }
+
+    function handleDragOver(e) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      e.currentTarget.classList.add('drag-over');
+    }
+
+    function handleDragLeave(e) {
+      e.currentTarget.classList.remove('drag-over');
+    }
+
+    function handleDrop(e) {
+      e.preventDefault();
+      const zone = e.currentTarget;
+      zone.classList.remove('drag-over');
+      
+      const planetName = e.dataTransfer.getData('text/plain');
+      placePlanetInZone(planetName, zone);
+    }
+
+    // Touch handlers
+    let touchStartX, touchStartY, touchClone = null;
+
+    function handleTouchStart(e) {
+      e.preventDefault();
+      draggedPlanet = e.target.closest('.planet-card');
+      if (!draggedPlanet) return;
+      
+      const touch = e.touches[0];
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+      
+      // Create visual clone
+      touchClone = draggedPlanet.cloneNode(true);
+      touchClone.style.position = 'fixed';
+      touchClone.style.zIndex = '1000';
+      touchClone.style.pointerEvents = 'none';
+      touchClone.style.opacity = '0.8';
+      touchClone.style.transform = 'scale(1.1)';
+      document.body.appendChild(touchClone);
+      updateTouchClonePosition(touch);
+      
+      draggedPlanet.classList.add('dragging');
+    }
+
+    function handleTouchMove(e) {
+      e.preventDefault();
+      if (!touchClone) return;
+      
+      const touch = e.touches[0];
+      updateTouchClonePosition(touch);
+      
+      // Check for drop zones under touch
+      const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+      const zone = elemBelow?.closest('.drop-zone');
+      
+      document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+      if (zone) zone.classList.add('drag-over');
+    }
+
+    function handleTouchEnd(e) {
+      if (!draggedPlanet) return;
+      
+      const touch = e.changedTouches[0];
+      const elemBelow = document.elementFromPoint(touch.clientX, touch.clientY);
+      const zone = elemBelow?.closest('.drop-zone');
+      
+      if (zone) {
+        placePlanetInZone(draggedPlanet.dataset.planet, zone);
+      }
+      
+      draggedPlanet.classList.remove('dragging');
+      if (touchClone) {
+        touchClone.remove();
+        touchClone = null;
+      }
+      draggedPlanet = null;
+      document.querySelectorAll('.drop-zone').forEach(z => z.classList.remove('drag-over'));
+    }
+
+    function updateTouchClonePosition(touch) {
+      if (!touchClone) return;
+      touchClone.style.left = (touch.clientX - 50) + 'px';
+      touchClone.style.top = (touch.clientY - 50) + 'px';
+    }
+
+    // Place planet in zone
+    function placePlanetInZone(planetName, zone) {
+      const index = zone.dataset.index;
+      
+      // Remove planet from previous position if exists
+      Object.keys(placedPlanets).forEach(key => {
+        if (placedPlanets[key] === planetName) {
+          delete placedPlanets[key];
+          const oldZone = document.querySelector(`.drop-zone[data-index="${key}"]`);
+          if (oldZone) {
+            oldZone.innerHTML = `<span class="text-purple-400/60 text-3xl font-bold" style="font-family: 'Orbitron', sans-serif;">${parseInt(key) + 1}</span>`;
+            oldZone.classList.remove('has-planet');
+          }
+        }
+      });
+      
+      // If zone already has a planet, return it to pool
+      if (placedPlanets[index]) {
+        returnPlanetToPool(placedPlanets[index]);
+      }
+      
+      // Place new planet
+      placedPlanets[index] = planetName;
+      const planet = planets.find(p => p.name === planetName);
+      
+      zone.innerHTML = `
+        <div class="text-center">
+          <div class="text-3xl mb-1">${planet.emoji}</div>
+          <div class="w-10 h-10 mx-auto rounded-full mb-1" style="background: radial-gradient(circle at 30% 30%, ${planet.color}, ${adjustColor(planet.color, -40)});"></div>
+          <div class="text-white font-bold text-xs" style="font-family: 'Exo 2', sans-serif;">${planet.name}</div>
+        </div>
+      `;
+      zone.classList.add('has-planet');
+      
+      // Remove from pool
+      const poolCard = document.querySelector(`#planet-pool .planet-card[data-planet="${planetName}"]`);
+      if (poolCard) poolCard.remove();
+      
+      clearFeedback();
+    }
+
+    // Return planet to pool
+    function returnPlanetToPool(planetName) {
+      const planet = planets.find(p => p.name === planetName);
+      const pool = document.getElementById('planet-pool');
+      const card = createPlanetCard(planet);
+      pool.appendChild(card);
+    }
+
+    // Check answer
+    function checkAnswer() {
+      const correctOrder = getCorrectOrder();
+      const userOrder = [];
+      
+      for (let i = 0; i < planets.length; i++) {
+        userOrder.push(placedPlanets[i] || null);
+      }
+      
+      // Check if all zones are filled
+      if (userOrder.includes(null)) {
+        showFeedback('⚠️ Place all planets first!', '#fbbf24');
+        return;
+      }
+      
+      // Check if order is correct
+      const isCorrect = correctOrder.every((planet, index) => planet === userOrder[index]);
+      
+      if (isCorrect) {
+        score += 10 + streak * 2;
+        streak++;
+        document.getElementById('score').textContent = score;
+        document.getElementById('streak').textContent = streak;
+        showFeedback(config.success_message, '#22c55e');
+        
+        // Celebrate animation
+        document.querySelectorAll('.drop-zone').forEach(zone => {
+          zone.classList.add('correct-animation');
+          setTimeout(() => zone.classList.remove('correct-animation'), 1500);
+        });
+        
+        // Start new game after delay
+        setTimeout(startNewGame, 2000);
+      } else {
+        streak = 0;
+        document.getElementById('streak').textContent = streak;
+        showFeedback(config.try_again_message, '#ef4444');
+        
+        // Shake animation
+        document.querySelectorAll('.drop-zone').forEach(zone => {
+          zone.classList.add('shake');
+          setTimeout(() => zone.classList.remove('shake'), 600);
+        });
+      }
+    }
+
+    // Show feedback
+    function showFeedback(message, color) {
+      const feedback = document.getElementById('feedback-text');
+      feedback.textContent = message;
+      feedback.style.color = color;
+    }
+
+    // Clear feedback
+    function clearFeedback() {
+      document.getElementById('feedback-text').textContent = '';
+    }
+
+    // Start new game
+    function startNewGame() {
+      // Pick random theme
+      currentTheme = themes[Math.floor(Math.random() * themes.length)];
+      
+      // Update theme display
+      document.getElementById('theme-display').innerHTML = `
+        ${currentTheme.icon} <span class="text-white">${currentTheme.name}</span>
+        <div class="text-sm text-purple-400 mt-1">${currentTheme.description}</div>
+      `;
+      
+      // Clear placed planets
+      placedPlanets = {};
+      
+      // Create drop zones
+      const dropZonesContainer = document.getElementById('drop-zones');
+      dropZonesContainer.innerHTML = '';
+      for (let i = 0; i < planets.length; i++) {
+        dropZonesContainer.appendChild(createDropZone(i));
+      }
+      
+      // Shuffle and create planet cards
+      const shuffledPlanets = shuffle(planets);
+      const pool = document.getElementById('planet-pool');
+      pool.innerHTML = '';
+      shuffledPlanets.forEach(planet => {
+        pool.appendChild(createPlanetCard(planet));
+      });
+      
+      clearFeedback();
+    }
+
+    // Apply config to UI
+    function applyConfig(cfg) {
+      document.getElementById('game-title').textContent = cfg.game_title || defaultConfig.game_title;
+      
+      // Apply colors
+      const container = document.getElementById('app-container');
+      container.style.background = `linear-gradient(135deg, ${cfg.background_color || defaultConfig.background_color} 0%, ${cfg.surface_color || defaultConfig.surface_color} 50%, ${cfg.background_color || defaultConfig.background_color} 100%)`;
+    }
+
+    // SDK initialization
+    async function initApp() {
+      createStars();
+      
+      if (window.elementSdk) {
+        window.elementSdk.init({
+          defaultConfig,
+          onConfigChange: async (newConfig) => {
+            config = { ...defaultConfig, ...newConfig };
+            applyConfig(config);
+          },
+          mapToCapabilities: (cfg) => ({
+            recolorables: [
+              {
+                get: () => cfg.background_color || defaultConfig.background_color,
+                set: (value) => { cfg.background_color = value; window.elementSdk.setConfig({ background_color: value }); }
+              },
+              {
+                get: () => cfg.surface_color || defaultConfig.surface_color,
+                set: (value) => { cfg.surface_color = value; window.elementSdk.setConfig({ surface_color: value }); }
+              },
+              {
+                get: () => cfg.text_color || defaultConfig.text_color,
+                set: (value) => { cfg.text_color = value; window.elementSdk.setConfig({ text_color: value }); }
+              },
+              {
+                get: () => cfg.primary_color || defaultConfig.primary_color,
+                set: (value) => { cfg.primary_color = value; window.elementSdk.setConfig({ primary_color: value }); }
+              },
+              {
+                get: () => cfg.secondary_color || defaultConfig.secondary_color,
+                set: (value) => { cfg.secondary_color = value; window.elementSdk.setConfig({ secondary_color: value }); }
+              }
+            ],
+            borderables: [],
+            fontEditable: undefined,
+            fontSizeable: undefined
+          }),
+          mapToEditPanelValues: (cfg) => new Map([
+            ['game_title', cfg.game_title || defaultConfig.game_title],
+            ['success_message', cfg.success_message || defaultConfig.success_message],
+            ['try_again_message', cfg.try_again_message || defaultConfig.try_again_message]
+          ])
+        });
+      }
+      
+      applyConfig(config);
+      startNewGame();
+      
+      // Event listeners
+      document.getElementById('new-game-btn').addEventListener('click', startNewGame);
+      document.getElementById('check-btn').addEventListener('click', checkAnswer);
+    }
+
+    initApp();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9caa2f51a0dcecfe',t:'MTc3MDU0MzgyOC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
